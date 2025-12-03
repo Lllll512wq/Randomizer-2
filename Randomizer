@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Randomizer with Sound</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; max-width: 600px; margin: auto; }
+        .container { margin-bottom: 20px; border: 1px solid #ccc; padding: 15px; border-radius: 5px; }
+        h2 { margin-top: 0; }
+        label, input, button { display: block; margin-bottom: 10px; width: 100%; box-sizing: border-box; }
+        button { background-color: #28a745; color: white; padding: 10px; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background-color: #218838; }
+        #output { margin-top: 20px; padding: 10px; background-color: #f4f4f4; border: 1px solid #ddd; white-space: pre-wrap; }
+        .play-btn { background-color: #007bff; margin-top: 15px; }
+        .play-btn:hover { background-color: #0056b3; }
+    </style>
+</head>
+<body>
+    <h1>Randomizer with Sound</h1>
+    <p>버튼을 눌러 숫자를 생성하고, **"결과 재생"** 버튼을 눌러 소리를 들어보세요.</p>
+
+    <!-- 범위 생성 기능 섹션 (소리 재생에 주로 사용) -->
+    <div class="container">
+        <h2>무작위 범위 생성 & 재생</h2>
+        <label for="countInput">생성할 숫자 개수 (마디 길이):</label>
+        <input type="number" id="countInput" value="8" min="1">
+        <label for="minInput">최소값 (낮은 음):</label>
+        <input type="number" id="minInput" value="60"> <!-- MIDI 노트 60 = C4 (가운데 도) -->
+        <label for="maxInput">최대값 (높은 음):</label>
+        <input type="number" id="maxInput" value="72"> <!-- MIDI 노트 72 = C5 (한 옥타브 위 도) -->
+        <button onclick="generateRangeAndStore()">새로운 멜로디 생성</button>
+        <button class="play-btn" onclick="playSequence()">결과 재생</button>
+    </div>
+
+    <!-- 결과 출력 섹션 -->
+    <div id="output">
+        생성된 MIDI 노트 시퀀스가 여기에 표시됩니다.
+    </div>
+
+    <script>
+        let currentSequence = []; // 재생할 현재 시퀀스를 저장하는 전역 변수
+        let audioContext;
+        const tempo = 120; // BPM (분당 비트 수)
+
+        // Web Audio API 초기화
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                // 사용자가 페이지와 상호작용할 때 AudioContext를 활성화합니다.
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+            }
+        }
+
+        // 범위 내 무작위 생성 기능 (소리 재생을 위해 수정됨)
+        function generateRangeAndStore() {
+            initAudio(); // 오디오 컨텍스트 초기화
+            const count = parseInt(document.getElementById('countInput').value, 10);
+            const minVal = parseInt(document.getElementById('minInput').value, 10);
+            const maxVal = parseInt(document.getElementById('maxInput').value, 10);
+            const outputElement = document.getElementById('output');
+
+            if (isNaN(count) || isNaN(minVal) || isNaN(maxVal) || count < 1 || minVal > maxVal) {
+                outputElement.textContent = "유효한 범위 및 개수를 입력해주세요.";
+                return;
+            }
+
+            let randomValues = [];
+            for (let i = 0; i < count; i++) {
+                // 최소/최대값을 포함하는 범위의 정수 생성 공식
+                const randomNum = Math.floor(Math.random() * (maxVal - minVal + 1)) + minVal;
+                randomValues.push(randomNum);
+            }
+            
+            currentSequence = randomValues; // 생성된 시퀀스를 저장
+            outputElement.textContent = `생성된 MIDI 노트 시퀀스:\n[${currentSequence.join(', ')}]`;
+        }
+
+        // 시퀀스 재생 기능
+        function playSequence() {
+            if (currentSequence.length === 0) {
+                alert("먼저 '새로운 멜로디 생성' 버튼을 눌러 시퀀스를 만들어 주세요.");
+                return;
+            }
+
+            initAudio();
+            const noteDuration = 60 / tempo / 2; // 8분음표 길이 계산
+            let currentTime = audioContext.currentTime + 0.1; // 약간의 딜레이 후 시작
+
+            currentSequence.forEach(noteNumber => {
+                playNote(noteNumber, currentTime, noteDuration);
+                currentTime += noteDuration; // 다음 노트 시간 설정
+            });
+        }
+
+        // 실제로 소리를 내는 신시사이저 함수
+        function playNote(midiNoteNumber, time, duration) {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+
+            // MIDI 노트 번호를 주파수(Hz)로 변환
+            const frequency = 440 * Math.pow(2, (midiNoteNumber - 69) / 12);
+            oscillator.frequency.setValueAtTime(frequency, time);
+
+            // 볼륨 설정 (envelope 적용)
+            gainNode.gain.setValueAtTime(0, time);
+            gainNode.gain.linearRampToValueAtTime(0.5, time + 0.01); // 빠르게 볼륨 업
+            gainNode.gain.exponentialRampToValueAtTime(0.001, time + duration - 0.05); // 서서히 볼륨 다운 (release)
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+
+            oscillator.start(time);
+            oscillator.stop(time + duration);
+        }
+
+    </script>
+</body>
+</html>
